@@ -9,6 +9,7 @@ import {
   Sparkles,
   Plus,
   Download,
+  Upload,
   Printer,
   CheckCircle2,
   Loader2,
@@ -126,6 +127,37 @@ export default function App() {
     if (!window.confirm(`Delete "${data.cycle.title}" and all its logged data?`)) return;
     await withSave(() => api.deleteCycle(data.cycle.id));
     await bootstrap();
+  };
+
+  const handleExportJson = async () => {
+    if (!data) return;
+    const exported = await api.exportCycle(data.cycle.id);
+    const blob = new Blob([JSON.stringify(exported, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `tracker-cycle-${data.cycle.id}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportJson = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const res = await withSave(() => api.importCycle(parsed));
+      const { cycles: list } = await api.getCycles();
+      setCycles(list);
+      setData(res.data);
+      setSelectedDay(computeDefaultDay(res.data.cycle.start_date));
+    } catch (err) {
+      setErrorMsg(err.message || 'Could not import backup JSON');
+    }
   };
 
   const handleUpdateCycle = async (payload) => {
@@ -396,14 +428,28 @@ export default function App() {
               <Plus size={14} /> New 31-Day Cycle
             </button>
 
-            <a
+            <button
+              type="button"
               className="btn btn-ghost-light btn-sm"
-              href={`/api/cycles/${data.cycle.id}/export`}
-              style={{ textDecoration: 'none' }}
+              onClick={handleExportJson}
               title="Download JSON backup"
             >
               <Download size={14} /> Export
-            </a>
+            </button>
+
+            <label
+              className="btn btn-ghost-light btn-sm"
+              style={{ cursor: 'pointer' }}
+              title="Import JSON backup"
+            >
+              <Upload size={14} /> Import
+              <input
+                type="file"
+                accept="application/json,.json"
+                onChange={handleImportJson}
+                style={{ display: 'none' }}
+              />
+            </label>
 
             <button
               type="button"
